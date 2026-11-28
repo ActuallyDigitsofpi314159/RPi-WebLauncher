@@ -13,7 +13,6 @@
     clear: $('#clear-filters'),
     recent: $('#recent'),
     recentRow: $('#recent-row'),
-    lowPower: $('#low-power'),
     toast: $('#toast'),
     clock: $('#clock'),
     launcher: $('#launcher-view'),
@@ -21,12 +20,14 @@
     nav: document.querySelectorAll('[data-nav]')
   };
 
-  const KEYS = { favorites: 'rpi-favorites', recent: 'rpi-recent', sort: 'rpi-sort', layout: 'rpi-layout', lowPower: 'rpi-low-power' };
+  const KEYS = { favorites: 'rpi-favorites', recent: 'rpi-recent', sort: 'rpi-sort', layout: 'rpi-layout' };
   const FAVORITES = 'Favorites';
   const RECENT_LIMIT = 4;
 
   try { localStorage.removeItem('gpt-luna-openai-api-key'); }
   catch (error) { console.error('Unable to clear the legacy GPT Luna API key from shared storage:', error); }
+  // Low-power rendering is always on now; drop the old toggle's saved value.
+  try { localStorage.removeItem('rpi-low-power'); } catch (_) {}
 
   const read = (key, fallback) => {
     try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch (_) { return fallback; }
@@ -60,8 +61,7 @@
     sort: read(KEYS.sort, 'featured'),
     layout: read(KEYS.layout, 'grid'),
     favorites: new Set(read(KEYS.favorites, []).filter(id => byId.has(id))),
-    recent: read(KEYS.recent, []).filter(id => byId.has(id)),
-    lowPower: read(KEYS.lowPower, true) !== false
+    recent: read(KEYS.recent, []).filter(id => byId.has(id))
   };
   if (!['featured', 'performance', 'title'].includes(state.sort)) state.sort = 'featured';
   if (!['grid', 'list'].includes(state.layout)) state.layout = 'grid';
@@ -174,10 +174,11 @@
     toastTimer = setTimeout(() => { els.toast.hidden = true; }, 3200);
   }
 
-  // Runs inside the program window before any of the program's own scripts.
-  // Renders at 1x pixel density (a 2x display otherwise draws 4x the pixels)
-  // and turns off WebGL multisampling, which costs GPU memory and fill rate.
-  // Programs can opt into dropping preserveDrawingBuffer via __rpiNoPreserve.
+  // Runs inside every program window before any of the program's own
+  // scripts. Renders at 1x pixel density (a 2x display otherwise draws 4x the
+  // pixels) and turns off WebGL multisampling, which costs GPU memory and fill
+  // rate. Programs can opt into dropping preserveDrawingBuffer via
+  // __rpiNoPreserve.
   const LOW_POWER_SHIM = `<script>(function(){try{
 Object.defineProperty(window,'devicePixelRatio',{get:function(){return 1},configurable:true});
 function wrap(proto){if(!proto||!proto.getContext)return;var get=proto.getContext;proto.getContext=function(type,attrs){
@@ -185,6 +186,43 @@ if(/webgl/i.test(String(type))){attrs=Object.assign({},attrs||{},{antialias:fals
 return get.call(this,type,attrs);};}
 wrap(window.HTMLCanvasElement&&HTMLCanvasElement.prototype);wrap(window.OffscreenCanvas&&OffscreenCanvas.prototype);
 }catch(e){console.warn('[RPi WebLauncher] low-power shim failed',e);}})();</script>`;
+
+  // jsDelivr refuses files over 20 MB, and some files from repositories over
+  // 50 MB, with HTTP 403. GitHub's raw host serves the same commit with CORS.
+  const MIRROR_STATUSES = [403, 429, 500, 502, 503, 504];
+  function rawMirror(url) {
+    try {
+      const parsed = new URL(url);
+      const parts = parsed.pathname.split('/');
+      if (parsed.hostname !== 'cdn.jsdelivr.net' || parts[1] !== 'gh' || parts.length < 5) return null;
+      const [repo, ref] = parts[3].split('@');
+      return `https://raw.githubusercontent.com/${parts[2]}/${repo}/${ref || 'HEAD'}/${parts.slice(4).join('/')}`;
+    } catch (_) { return null; }
+  }
+
+  async function fetchWithMirror(url) {
+    const mirror = rawMirror(url);
+    let response;
+    try { response = await fetch(url); }
+    catch (error) { if (!mirror) throw error; return fetch(mirror); }
+    if (response.ok || !mirror || !MIRROR_STATUSES.includes(response.status)) return response;
+    if (response.body) response.body.cancel().catch(() => {});
+    console.warn(`[RPi WebLauncher] CDN returned ${response.status}; loading from GitHub instead.`);
+    const fallback = await fetch(mirror);
+    return fallback.ok ? fallback : response;
+  }
+
+  // The same fallback for requests a program makes itself (game data,
+  // decoders). Script tags cannot fall back: GitHub serves text/plain.
+  const MIRROR_SHIM = `<script>(function(){var nativeFetch=window.fetch;if(!nativeFetch)return;
+var statuses=[${MIRROR_STATUSES.join(',')}];
+function mirror(value){try{var url=new URL(value,document.baseURI),parts=url.pathname.split('/');if(url.hostname!=='cdn.jsdelivr.net'||parts[1]!=='gh'||parts.length<5)return null;var repo=parts[3].split('@');return 'https://raw.githubusercontent.com/'+parts[2]+'/'+repo[0]+'/'+(repo[1]||'HEAD')+'/'+parts.slice(4).join('/');}catch(e){return null;}}
+window.fetch=function(input,init){var self=this,args=arguments,alt=null;
+try{var method=String((init&&init.method)||(input&&input.method)||'GET').toUpperCase();if(method==='GET')alt=mirror(typeof input==='string'||input instanceof URL?String(input):input.url);}catch(e){}
+if(!alt)return nativeFetch.apply(self,args);
+return nativeFetch.apply(self,args).then(function(response){if(response.ok||statuses.indexOf(response.status)<0)return response;try{response.body&&response.body.cancel();}catch(e){}
+return nativeFetch.call(self,alt,init).then(function(fallback){return fallback.ok?fallback:response;},function(){return response;});},
+function(error){return nativeFetch.call(self,alt,init).catch(function(){throw error;});});};})();</script>`;
 
   function addProgramBase(html, program) {
     const head = /<head\b[^>]*>/i.exec(html);
@@ -194,8 +232,7 @@ wrap(window.HTMLCanvasElement&&HTMLCanvasElement.prototype);wrap(window.Offscree
     const romPickerStyle = program.revealRomPicker
       ? '<style>html body #rom-picker.visible { display: flex !important; }</style>'
       : '';
-    const shim = state.lowPower ? LOW_POWER_SHIM : '';
-    return `${html.slice(0, insertAt)}${base}${shim}${romPickerStyle}${html.slice(insertAt)}`;
+    return `${html.slice(0, insertAt)}${base}${LOW_POWER_SHIM}${MIRROR_SHIM}${romPickerStyle}${html.slice(insertAt)}`;
   }
 
   // Animal Crossing hard-codes a 1920x1440 canvas on desktop (9x the
@@ -268,62 +305,174 @@ wrap(window.HTMLCanvasElement&&HTMLCanvasElement.prototype);wrap(window.Offscree
     return patched;
   }
 
-  function patchGeometryDash(html) {
-    if (!/new\s+Worker\s*\(/.test(html)) {
-      throw new Error('Geometry Dash worker setup changed; its browser compatibility patch could not be applied.');
-    }
-
-    const workerPatch = `<script>
+  // Geometry Dash merges ~257 MB of Brotli parts and asks brotli-worker.js to
+  // unpack them to ~366 MB. That worker cannot start from an about:blank
+  // window (cross-origin script), and jsDelivr refuses its decoder module
+  // (HTTP 403, repository over 50 MB). This stand-in decodes in the page as a
+  // stream: the browser's own Brotli decoder when available, otherwise the
+  // upstream WebAssembly decoder in 1 MB steps, loaded from GitHub when the
+  // CDN refuses it. Streaming keeps the decoder's memory to a few MB instead
+  // of a second full copy of the compressed and unpacked data.
+  const GEOMETRY_DASH_PATCH = `<script>
 (() => {
   const NativeWorker = window.Worker;
+  const ROOT = 'https://cdn.jsdelivr.net/gh/web-ports/geometry-dash/';
+  const RAW = 'https://raw.githubusercontent.com/web-ports/geometry-dash/HEAD/';
+  const CHUNK = 1 << 20;
+  let decoder;
+  let queue = Promise.resolve();
+
+  async function download(name, kind) {
+    for (const url of [ROOT + name, RAW + name]) {
+      try {
+        const response = await fetch(url);
+        if (response.ok) return kind === 'text' ? response.text() : response.arrayBuffer();
+      } catch (_) {}
+    }
+    throw new Error('Could not download ' + name);
+  }
+
+  function loadDecoder() {
+    return decoder ||= (async () => {
+      const source = await download('brotli-decoder.js', 'text');
+      const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+      try {
+        const module = await import(url);
+        await module.default(await download('brotli-decoder.wasm', 'binary'));
+        return module;
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    })().catch(error => { decoder = null; throw error; });
+  }
+
+  function join(chunks, total) {
+    const output = new Uint8Array(total);
+    let offset = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      output.set(chunks[i], offset);
+      offset += chunks[i].length;
+      chunks[i] = null;
+    }
+    return output.buffer;
+  }
+
+  async function inflateNative(input) {
+    const stream = new DecompressionStream('brotli');
+    const writer = stream.writable.getWriter();
+    const writing = (async () => {
+      for (let offset = 0; offset < input.length; offset += CHUNK) {
+        await writer.write(input.subarray(offset, offset + CHUNK));
+      }
+      await writer.close();
+    })();
+    writing.catch(() => {});
+    const reader = stream.readable.getReader();
+    const chunks = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.length;
+    }
+    await writing;
+    return join(chunks, total);
+  }
+
+  async function inflateWasm(input) {
+    const brotli = await loadDecoder();
+    const codes = brotli.BrotliStreamResultCode;
+    const stream = new brotli.DecompressStream();
+    const chunks = [];
+    let total = 0, offset = 0, steps = 0;
+    try {
+      for (;;) {
+        const result = stream.decompress(input.subarray(offset, offset + CHUNK), 4 * CHUNK);
+        let code, used;
+        try {
+          const output = result.buf;
+          if (output.length) { chunks.push(output); total += output.length; }
+          code = result.code;
+          used = result.input_offset;
+        } finally {
+          result.free();
+        }
+        offset += used;
+        if (code === codes.ResultSuccess) break;
+        if (code === codes.NeedsMoreInput && offset >= input.length) throw new Error('Brotli data ended early');
+        if (code !== codes.NeedsMoreInput && code !== codes.NeedsMoreOutput) throw new Error('Brotli decoding failed');
+        if (++steps % 8 === 0) await new Promise(resolve => setTimeout(resolve));
+      }
+    } finally {
+      stream.free();
+    }
+    return join(chunks, total);
+  }
+
+  function nativeBrotli() {
+    try { new DecompressionStream('brotli'); return true; } catch (_) { return false; }
+  }
+
+  async function inflate(data) {
+    // isView works across windows, unlike instanceof ArrayBuffer.
+    const input = ArrayBuffer.isView(data)
+      ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+      : new Uint8Array(data);
+    if (nativeBrotli()) {
+      try { return await inflateNative(input); }
+      catch (error) { console.warn('[RPi WebLauncher] Native Brotli failed; using WebAssembly decoder.', error); }
+    }
+    return inflateWasm(input);
+  }
+
   window.Worker = function(url, options) {
     if (!String(url).includes('brotli-worker.js')) {
       return new NativeWorker(url, options);
     }
-
-    const proxy = { onmessage: null, onerror: null };
-    let decoderPromise;
-
-    proxy.postMessage = message => {
-      decoderPromise ||= import('https://cdn.jsdelivr.net/gh/web-ports/geometry-dash/brotli-decoder.js')
-        .then(async module => {
-          await module.default();
-          return module;
-        });
-      decoderPromise
-        .then(module => module.decompress(new Uint8Array(message.buffer)))
-        .then(result => {
-          const output = result instanceof Uint8Array ? result : new Uint8Array(result);
-          const copy = output.slice().buffer;
-          if (proxy.onmessage) proxy.onmessage({ data: { id: message.id, buffer: copy } });
-        })
-        .catch(error => {
-          if (proxy.onmessage) proxy.onmessage({ data: { id: message.id, error: String(error) } });
-        });
+    const proxy = new EventTarget();
+    proxy.onmessage = null;
+    proxy.onerror = null;
+    const deliver = data => {
+      const event = new MessageEvent('message', { data });
+      if (typeof proxy.onmessage === 'function') proxy.onmessage(event);
+      proxy.dispatchEvent(event);
     };
-
+    // One decode at a time so two large files never unpack together.
+    proxy.postMessage = message => {
+      queue = queue.then(async () => {
+        try {
+          deliver({ id: message.id, buffer: await inflate(message.buffer) });
+        } catch (error) {
+          deliver({ id: message.id, error: String(error && error.message || error) });
+        }
+      });
+    };
     proxy.terminate = () => {};
     return proxy;
   };
 })();
 </script>`;
 
+  function patchGeometryDash(html) {
+    if (!/new\s+Worker\s*\(/.test(html)) {
+      throw new Error('Geometry Dash worker setup changed; its browser compatibility patch could not be applied.');
+    }
     const head = /<head\b[^>]*>/i.exec(html);
     if (!head) throw new Error('Geometry Dash HTML has no <head> element.');
     const insertAt = head.index + head[0].length;
-    return `${html.slice(0, insertAt)}${workerPatch}${html.slice(insertAt)}`;
+    return `${html.slice(0, insertAt)}${GEOMETRY_DASH_PATCH}${html.slice(insertAt)}`;
   }
 
   function patchProgram(html, program) {
     if (program.revealRomPicker) {
-      const patched = revealAnimalCrossingRomPicker(html);
-      return state.lowPower ? lightenAnimalCrossing(patched) : patched;
+      return lightenAnimalCrossing(revealAnimalCrossingRomPicker(html));
     }
     return patchGeometryDash(html);
   }
 
   async function streamProgram(popup, program) {
-    const response = await fetch(program.file);
+    const response = await fetchWithMirror(program.file);
     if (!response.ok) throw new Error(`Program request failed with status ${response.status}.`);
     const doc = popup.document;
 
@@ -399,15 +548,15 @@ wrap(window.HTMLCanvasElement&&HTMLCanvasElement.prototype);wrap(window.Offscree
     doc.close();
   }
 
-  // In low-power mode only one program runs at a time: opening another closes
-  // the previous window so its memory (often hundreds of MB) is released.
+  // Only one program runs at a time: opening another closes the previous
+  // window so its memory (often hundreds of MB) is released.
   let activeProgram = null;
 
   function launch(id) {
     const program = byId.get(id);
     if (!program) return;
     let closedTitle = '';
-    if (state.lowPower && activeProgram && !activeProgram.popup.closed) {
+    if (activeProgram && !activeProgram.popup.closed) {
       closedTitle = activeProgram.title;
       activeProgram.popup.close();
     }
@@ -452,14 +601,6 @@ wrap(window.HTMLCanvasElement&&HTMLCanvasElement.prototype);wrap(window.Offscree
     state.query = '';
     els.search.value = '';
     render();
-  }
-
-  function applyLowPower() {
-    els.lowPower.setAttribute('aria-pressed', state.lowPower);
-    els.lowPower.querySelector('b').textContent = state.lowPower ? 'On' : 'Off';
-    els.lowPower.title = state.lowPower
-      ? 'Low-power mode is on: programs render at 1x pixel density without antialiasing, and only one program runs at a time.'
-      : 'Low-power mode is off: programs run with their own graphics settings.';
   }
 
   function applyView() {
@@ -526,13 +667,6 @@ wrap(window.HTMLCanvasElement&&HTMLCanvasElement.prototype);wrap(window.Offscree
 
   els.clear.addEventListener('click', resetFilters);
 
-  els.lowPower.addEventListener('click', () => {
-    state.lowPower = !state.lowPower;
-    write(KEYS.lowPower, state.lowPower);
-    applyLowPower();
-    toast(state.lowPower ? 'Low-power mode on. Applies to programs you open next.' : 'Low-power mode off. Programs use their own graphics settings.');
-  });
-
   document.addEventListener('keydown', event => {
     if (event.key !== '/' || event.ctrlKey || event.metaKey || event.altKey) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
@@ -548,7 +682,6 @@ wrap(window.HTMLCanvasElement&&HTMLCanvasElement.prototype);wrap(window.Offscree
   function tick() { if (!document.hidden) els.clock.textContent = clockFormat.format(new Date()); }
   document.addEventListener('visibilitychange', tick);
 
-  applyLowPower();
   render();
   applyView();
   tick();

@@ -177,9 +177,6 @@ kbd {
 
 .slant-btn.slant-sm { flex: 0 0 auto; max-width: none; height: 40px; padding: 0 18px; font-size: 0.88rem; }
 
-.power-btn { flex: 0 0 auto; max-width: none; }
-.power-btn b { font-weight: 700; color: var(--bad); }
-.power-btn[aria-pressed="true"] b { color: var(--good); }
 
 @keyframes dk-slide-in {
   from { opacity: 0; transform: skewX(var(--skew)) translateY(-12px); }

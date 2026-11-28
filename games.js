@@ -14,7 +14,7 @@ const GAMES = [
     rating: 9.5,
     verdict: "Runs beautifully.",
     description: "A beloved 3D platforming classic in your browser.",
-    image: cdn("assets/mario64icon.jpg"),
+    image: cdn("assets/covers/mario64.webp"),
     file: program("games/mario64.html"),
     credit: "ArkShocer"
   },
@@ -25,7 +25,7 @@ const GAMES = [
     rating: 2,
     verdict: "Unstable and slow.",
     description: "Minecraft from 2017, running in your browser.",
-    image: cdn("assets/eaglercraftIcon.png"),
+    image: cdn("assets/covers/eaglercraft.webp"),
     file: program("games/eaglercraft.html"),
     credit: "PlanetDoge"
   },
@@ -34,9 +34,9 @@ const GAMES = [
     title: "Minecraft 26.3-JM",
     category: "Engaging",
     rating: 3,
-    verdict: "Large download; demanding on memory.",
-    description: "A newer Minecraft browser build packaged as a standalone HTML file.",
-    image: cdn("assets/eaglercraftIcon.png"),
+    verdict: "86 MB download; demanding on memory.",
+    description: "A newer Minecraft browser build packaged as a standalone HTML file. Loads from GitHub because the CDN refuses files over 20 MB.",
+    image: cdn("assets/covers/minecraft-26-3.webp"),
     file: program("games/26.3-fixed.html"),
     credit: "26.3-JM"
   },
@@ -47,7 +47,7 @@ const GAMES = [
     rating: 10,
     verdict: "Requires an API key.",
     description: "Chat with GPT-6 Luna using an API key saved for this window session.",
-    image: cdn("assets/dumbLLM.png"),
+    image: cdn("assets/covers/gpt-luna.webp"),
     file: program("games/gptLuna.html"),
     credit: "Digitsofpi314159 & Kineto"
   },
@@ -58,7 +58,7 @@ const GAMES = [
     rating: 5,
     verdict: "Performance varies.",
     description: "A mostly functional browser inside a browser.",
-    image: cdn("assets/GUST-logo.png"),
+    image: cdn("assets/covers/gust.webp"),
     file: program("games/GUST.html"),
     credit: "Nautilus Labs"
   },
@@ -69,7 +69,7 @@ const GAMES = [
     rating: 8,
     verdict: "Can get your computer hot.",
     description: "A tense browser horror classic.",
-    image: cdn("assets/granny-logo.webp"),
+    image: cdn("assets/covers/granny-dat.webp"),
     file: program("games/granny.html"),
     credit: "bubbls"
   },
@@ -80,7 +80,7 @@ const GAMES = [
     rating: 10,
     verdict: "Runs flawlessly.",
     description: "A full-court browser game; may be demanding on some devices.",
-    image: cdn("assets/basketballLegendsIcon.png"),
+    image: cdn("assets/covers/basketball-legends.webp"),
     file: program("games/basketballLegends.html"),
     credit: "faralong"
   },
@@ -91,7 +91,7 @@ const GAMES = [
     rating: 8,
     verdict: "Runs great!",
     description: "A simple but fun 3D platformer.",
-    image: cdn("assets/genericPlatformer3dIcon.png"),
+    image: cdn("assets/covers/generic-platformer.webp"),
     file: program("games/genericPlatformer.html"),
     credit: "Digitsofpi314159 & Kineto"
   },
@@ -102,7 +102,7 @@ const GAMES = [
     rating: 6,
     verdict: "Runs alright.",
     description: "Donkey Kong, with a laser cannon.",
-    image: cdn("assets/donkeyKhanIcon.png"),
+    image: cdn("assets/covers/donkey-khan.webp"),
     file: program("games/donkeyKhan.html"),
     credit: "Digitsofpi314159 & Kineto"
   },
@@ -113,7 +113,7 @@ const GAMES = [
     rating: 4,
     verdict: "Kinda slow.",
     description: "A charming 3D platformer with a hopeful theme.",
-    image: cdn("assets/pathOfLightIcon.png"),
+    image: cdn("assets/covers/path-of-light.webp"),
     file: program("games/pathOfLight.html"),
     credit: "Digitsofpi314159 & Kineto"
   },
@@ -123,8 +123,8 @@ const GAMES = [
     category: "Engaging",
     rating: 6,
     verdict: "Runs well.",
-    description: "A little passion project of ours",
-    image: cdn("assets/dash-parkour-logo.png"),
+    description: "A little passion project of ours, now with its synthesized soundtrack.",
+    image: cdn("assets/covers/dash-parkour.webp"),
     file: program("games/dash-parkour.html"),
     credit: "Digitsofpi314159 & Kineto"
   },
@@ -135,7 +135,7 @@ const GAMES = [
     rating: 10,
     verdict: "Runs beautifully.",
     description: "Tetris DX, running in an offline Game Boy Color emulator.",
-    image: cdn("assets/tetrisDX.png"),
+    image: cdn("assets/covers/tetris-dx.webp"),
     file: program("games/tetrisDX.html"),
     credit: "Digitsofpi314159 & Kineto"
   },
@@ -146,7 +146,7 @@ const GAMES = [
     rating: 8.5,
     verdict: "Tune settings if slow.",
     description: "A fast, chaotic, and hilarious FPS.",
-    image: cdn("assets/KarlsonIcon.png"),
+    image: cdn("assets/covers/karlson.webp"),
     file: program("games/karlson.html"),
     credit: "Dat"
   },
@@ -157,7 +157,7 @@ const GAMES = [
     rating: 8.5,
     verdict: "Tune settings if slow.",
     description: "A fun and relaxing game about growing a swarm of bees.",
-    image: cdn("assets/beeSwarmSimulatorIcon.png"),
+    image: cdn("assets/covers/bee-swarm-simulator.webp"),
     file: program("games/beeSwarmSimulator.html"),
     credit: "Dat"
   },
@@ -174,13 +174,25 @@ const GAMES = [
   }
 ];
 
+// Title card for programs without cover art: the full title on a colored
+// field, generated as SVG so it costs no download.
 function webPortIcon(title) {
-  const words = title.replace(/[^a-z0-9 ]/gi, " ").trim().split(/\s+/);
-  const initials = (words.length > 1
-    ? words.slice(0, 2).map(word => word[0]).join("")
-    : title.slice(0, 2)).toUpperCase();
+  const words = title.split(/\s+/).filter(Boolean);
+  const lines = [];
+  words.forEach(word => {
+    const last = lines[lines.length - 1];
+    if (last && (last + " " + word).length <= 12) lines[lines.length - 1] = last + " " + word;
+    else lines.push(word);
+  });
+  const shown = lines.slice(0, 4);
+  if (lines.length > 4) shown[3] = shown[3].replace(/.?$/, "\u2026");
+  const longest = Math.max(...shown.map(line => line.length));
+  const size = Math.max(28, Math.min(64, Math.floor(480 / Math.max(longest, 1)), Math.floor(230 / shown.length)));
+  const escape = value => value.replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
   const hue = Array.from(title).reduce((total, character) => total + character.charCodeAt(0), 0) % 360;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="hsl(${hue} 72% 54%)"/><stop offset="1" stop-color="hsl(${(hue + 55) % 360} 65% 24%)"/></linearGradient></defs><rect width="320" height="320" rx="38" fill="url(#g)"/><circle cx="160" cy="142" r="94" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="2"/><text x="160" y="169" fill="#fff" font-family="system-ui,sans-serif" font-size="82" font-weight="800" text-anchor="middle">${initials}</text><path d="M56 255h208" stroke="#fff" stroke-opacity=".3" stroke-width="5" stroke-linecap="round"/></svg>`;
+  const top = 160 - (shown.length - 1) * size * 0.55;
+  const text = shown.map((line, index) => `<tspan x="160" y="${Math.round(top + index * size * 1.1)}">${escape(line)}</tspan>`).join("");
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="hsl(${hue} 70% 46%)"/><stop offset="1" stop-color="hsl(${(hue + 50) % 360} 62% 18%)"/></linearGradient></defs><rect width="320" height="320" fill="url(#g)"/><path d="M-20 250 L340 170 L340 205 L-20 285 Z" fill="#fff" fill-opacity=".08"/><path d="M-20 60 L340 -20 L340 8 L-20 88 Z" fill="#000" fill-opacity=".14"/><text fill="#fff" font-family="system-ui,'Segoe UI',sans-serif" font-size="${size}" font-weight="800" text-anchor="middle" dominant-baseline="middle" letter-spacing="-.5">${text}</text><text x="160" y="296" fill="#fff" fill-opacity=".62" font-family="system-ui,sans-serif" font-size="15" font-weight="700" letter-spacing="3" text-anchor="middle">WEB-PORTS</text></svg>`;
   return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }
 
@@ -192,8 +204,8 @@ const WEB_PORTS = [
   { repo: "celeste", title: "Celeste", rating: 7, description: "Climb a mountain in a precision-focused 2D platformer." },
   { repo: "jsab", title: "Just Shapes and Beats", rating: 6, description: "Dodge rhythm-synced hazards in a music-driven arcade game." },
   { repo: "tabs", title: "Totally Accurate Battle Simulator", rating: 3, description: "Build wobbly armies and watch physics-driven battles unfold." },
-  { repo: "geometry-dash", title: "Geometry Dash", rating: 7, description: "A rhythm platformer built around precise jumps and timing." },
-  { repo: "ac-gamecube", title: "Animal Crossing (GameCube)", rating: 4, description: "Automatically loads the USA GAFE01 Rev 0 disc image; a local copy can be selected if the download fails.", revealRomPicker: true },
+  { repo: "geometry-dash", title: "Geometry Dash", rating: 3, description: "A rhythm platformer built around precise jumps and timing. About 270 MB to download and roughly 1 GB of memory while loading; use a Pi with 4 GB of RAM or more." },
+  { repo: "ac-gamecube", title: "Animal Crossing (GameCube)", rating: 2, description: "Automatically loads the USA GAFE01 Rev 0 disc image; a local copy can be selected if the download fails. Renders at the GameCube's 640x480, but still runs well below full speed on a Raspberry Pi.", revealRomPicker: true },
   { repo: "20-minutes", title: "20 Minutes", rating: 7, description: "Survive waves of enemies in a fast-paced top-down roguelite." },
   { repo: "terraria", title: "Terraria", rating: 3, description: "Explore, build, and fight in a large 2D sandbox. Expect a substantial download." },
   { repo: "spaceflight-simulator", title: "Spaceflight Simulator", rating: 4, description: "Design spacecraft and explore a physics-based solar system." },
@@ -240,51 +252,19 @@ const WEB_PORTS = [
   { repo: "daddygame", title: "Who's Your Daddy?", rating: 4, description: "A comedic asymmetric multiplayer game about a father keeping his baby safe." }
 ];
 
-const WEB_PORT_ICONS = {
-  cuphead: "TemplateData/favicon.ico",
-  "hollow-knight-silksong": "TemplateData/favicon.ico",
-  "hollow-knight": "TemplateData/favicon.ico",
-  granny: "TemplateData/favicon.ico",
-  celeste: "assets/app.ico",
-  jsab: "TemplateData/favicon.ico",
-  "20-minutes": "TemplateData/favicon.ico",
-  "spaceflight-simulator": "TemplateData/favicon.ico",
-  "untitled-goose-game": "TemplateData/favicon.ico",
-  "flying-gorilla": "TemplateData/favicon.ico",
-  "bendy-and-the-ink-machine": "TemplateData/favicon.ico",
-  "la-madriguera": "TemplateData/favicon.ico",
-  "granny-2": "TemplateData/favicon.ico",
-  "slime-ranchers": "TemplateData/favicon.ico",
-  "in-stars-and-time": "icon/icon.png",
-  raldi: "TemplateData/favicon.ico",
-  fish: "TemplateData/favicon.ico",
-  "clover-pit": "TemplateData/favicon.ico",
-  "peaks-of-yore": "TemplateData/favicon.ico",
-  "yomi-hustle": "index.icon.png",
-  scoutdingo: "favicon.png",
-  gash: "TemplateData/favicon.ico",
-  "power-hover": "TemplateData/favicon.ico",
-  "talking-hippo": "TemplateData/favicon.ico",
-  "gorilla-tag": "TemplateData/favicon.ico",
-  adgac: "TemplateData/favicon.ico",
-  "duck-8": "TemplateData/favicon.ico",
-  tabs: "TemplateData/favicon.ico",
-  "ac-gamecube": "icon-192.png",
-  "geometry-dash": "favicon.ico",
-  "fnaf-into-the-pit": "TemplateData/favicon.ico",
-  pvz: "properties/partner_logo.jpg"
-};
-
-const WEB_PORT_ICON_URLS = {
-  terraria: "https://terraria.mercurywork.shop/app.webp",
-  countryballsdictator: "https://raw.githubusercontent.com/web-ports/countryballsdictator/main/TemplateData/favicon.ico"
-};
+// Square WebP covers in assets/covers (store art or the port's own icon).
+// Other ports get a generated title card.
+const WEB_PORT_COVERS = new Set([
+  "hollow-knight-silksong", "cuphead", "hollow-knight", "granny", "celeste", "jsab", "tabs", "geometry-dash",
+  "ac-gamecube", "20-minutes", "terraria", "spaceflight-simulator", "untitled-goose-game", "bendy-and-the-ink-machine",
+  "pvz", "granny-2", "slime-ranchers", "in-stars-and-time", "garten-of-banban", "clover-pit", "antonblast",
+  "peaks-of-yore", "yomi-hustle", "gorilla-tag", "scoutdingo", "mindwave", "power-hover", "buster-jam",
+  "fnaf-into-the-pit", "daddygame"
+]);
 
 WEB_PORTS.forEach(game => {
   const repoUrl = `https://github.com/web-ports/${game.repo}`;
   const file = game.path || "index.html";
-  const iconPath = WEB_PORT_ICONS[game.repo];
-  const iconUrl = WEB_PORT_ICON_URLS[game.repo];
   const fallbackIcon = webPortIcon(game.title);
   GAMES.push({
     title: game.title,
@@ -292,7 +272,7 @@ WEB_PORTS.forEach(game => {
     rating: game.rating,
     verdict: game.rating <= 3 ? "Estimate: demanding" : game.rating <= 6 ? "Estimate: moderate" : "Estimate: light",
     description: game.description,
-    image: iconUrl || (iconPath ? `https://cdn.jsdelivr.net/gh/web-ports/${game.repo}/${iconPath}` : fallbackIcon),
+    image: !game.path && WEB_PORT_COVERS.has(game.repo) ? cdn(`assets/covers/${game.repo}.webp`) : fallbackIcon,
     imageFallback: fallbackIcon,
     file: `https://cdn.jsdelivr.net/gh/web-ports/${game.repo}/${file}`,
     revealRomPicker: Boolean(game.revealRomPicker),

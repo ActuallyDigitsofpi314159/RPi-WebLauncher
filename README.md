@@ -29,15 +29,28 @@ property of their respective creators.
 - Programs launch in dedicated `about:blank` windows. The launcher streams HTML responses into the window so GitHub CDN pages run even when served with a plain-text MIME type, without holding a second full HTML string in memory.
 - Program scripts run with the launcher's origin and can access its browser storage. The launcher clears the legacy shared GPT Luna key, and GPT Luna now keeps its API key only in that program window's `sessionStorage`.
 - Optimized for lightweight hardware and minimal overhead.
-- Low-power mode (on by default, toggle in the header) injects a small shim
-  into each program before its own scripts run: it renders at 1x pixel density,
-  disables WebGL antialiasing, and closes the previous program window when you
-  open another so only one program holds memory at a time. Animal Crossing
-  additionally renders at the GameCube's native 640x480 instead of 1920x1440
-  and skips `preserveDrawingBuffer` unless a display filter is enabled.
+- Low-power rendering is always on. Before a program's own scripts run, the
+  launcher makes it render at 1x pixel density and turns off WebGL
+  antialiasing. On a 2x (HiDPI) screen that is a quarter of the pixels; on a
+  typical Raspberry Pi display, which is already 1x, mainly the antialiasing
+  saving remains. Opening a program closes the previous program window, so only
+  one program holds memory at a time. Animal Crossing also renders at the
+  GameCube's native 640x480 instead of 1920x1440 (one ninth of the pixels) and
+  skips `preserveDrawingBuffer` unless a display filter is enabled.
+- jsDelivr refuses files over 20 MB, and some files from repositories over
+  50 MB, with HTTP 403. The launcher and the programs it opens then load the
+  same commit from GitHub's raw host instead. This keeps Minecraft 26.3-JM
+  (86 MB) and the large Web-Ports games working. Script tags cannot use the
+  fallback because GitHub serves them as plain text.
+- Geometry Dash unpacks about 257 MB of Brotli data to 366 MB. The launcher
+  decodes it as a stream in the program window, using the browser's own
+  Brotli decoder where available or the game's WebAssembly decoder in 1 MB
+  steps. Its upstream worker cannot start from an `about:blank` window.
 - GPT Luna uses the OpenAI API and requires your own API key; it does not run local WebGPU models.
 - Catalog entries link to their source repositories and show estimated performance ratings.
-- Web-Ports cards use upstream icons where available and generated title icons as a fallback.
+- Covers are square 360x360 WebP files in `assets/covers` (about 13 KB each).
+  Web-Ports games use their store art where the game is sold on Steam, or the
+  port's own icon. Others get a generated title card, which needs no download.
 
 The Web-Ports catalog adds 53 pages from the public `web-ports`
 organization repositories, including multiple games from repositories that
@@ -64,7 +77,7 @@ from your OpenAI account when it is no longer needed.
 ## Adding a program
 
 1. Add a self-contained HTML file to `games/`.
-2. Add its cover to `assets/`.
+2. Add a square cover to `assets/covers/` (WebP, 360x360).
 3. Add one object to the `GAMES` array inside `games.js` with its title, category, rating, description, cover image, file path, and creator credit.
 
 ## Local preview

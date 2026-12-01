@@ -39,9 +39,20 @@ property of their respective creators.
   skips `preserveDrawingBuffer` unless a display filter is enabled.
 - jsDelivr refuses files over 20 MB, and some files from repositories over
   50 MB, with HTTP 403. The launcher and the programs it opens then load the
-  same commit from GitHub's raw host instead. This keeps Minecraft 26.3-JM
-  (86 MB) and the large Web-Ports games working. Script tags cannot use the
-  fallback because GitHub serves them as plain text.
+  same commit from GitHub's raw host instead. This keeps the large Web-Ports
+  games working. Script tags cannot use the fallback because GitHub serves
+  them as plain text.
+- Programs of our own that are over 20 MB are stored in parts under the limit
+  (`games/minecraft-26.3/part1.txt` ... `part5.txt` for Minecraft 26.3-JM,
+  86 MB), which the launcher streams one after another into the program
+  window. They load from jsDelivr like everything else, so they also work on
+  networks that block GitHub's raw host. A program uses parts when its
+  catalog entry has `parts: N` and its `file` is the folder.
+- Eaglercraft 1.12.2 is stored here too (`games/eaglercraft-1.12/`, from
+  [EaglerLite](https://github.com/PlanetDogeCodes/EaglerLite), Apache 2.0):
+  its upstream loader downloaded the game from other sites (GitHub, IPFS
+  gateways and a proxy). It is kept in the browser after the first launch.
+  The launcher turns off EaglerLite's tab disguise and panic key.
 - Geometry Dash unpacks about 257 MB of Brotli data to 366 MB. The launcher
   decodes it as a stream in the program window, using the browser's own
   Brotli decoder where available or the game's WebAssembly decoder in 1 MB

@@ -35,9 +35,10 @@ const GAMES = [
     category: "Engaging",
     rating: 3,
     verdict: "86 MB download; demanding on memory.",
-    description: "A newer Minecraft browser build packaged as a standalone HTML file. Loads from GitHub because the CDN refuses files over 20 MB.",
+    description: "A newer Minecraft browser build packaged as a standalone HTML file, loaded in five parts because the CDN refuses files over 20 MB.",
     image: cdn("assets/covers/minecraft-26-3.webp"),
-    file: program("games/26.3-fixed.html"),
+    file: program("games/minecraft-26.3/"),
+    parts: 5,
     credit: "26.3-JM"
   },
 
@@ -197,9 +198,9 @@ function webPortIcon(title) {
 }
 
 const WEB_PORTS = [
-  { repo: "hollow-knight-silksong", title: "Hollow Knight: Silksong", rating: 5, description: "Explore a hand-drawn kingdom in this 2D action platformer." },
-  { repo: "cuphead", title: "Cuphead", rating: 5, description: "A run-and-gun adventure with animated boss battles." },
-  { repo: "hollow-knight", title: "Hollow Knight", rating: 7, description: "Explore a vast underground kingdom in this 2D action adventure." },
+  { repo: "hollow-knight-silksong", title: "Hollow Knight: Silksong", rating: 2, download: "2.4 GB", memory: 8, description: "Explore a hand-drawn kingdom in this 2D action platformer." },
+  { repo: "cuphead", title: "Cuphead", rating: 2, download: "2.2 GB", memory: 8, description: "A run-and-gun adventure with animated boss battles." },
+  { repo: "hollow-knight", title: "Hollow Knight", rating: 4, download: "900 MB", memory: 4, description: "Explore a vast underground kingdom in this 2D action adventure." },
   { repo: "granny", title: "Granny (Web-Ports)", rating: 2, description: "Escape a house while avoiding its pursuer. Large download; demanding on memory." },
   { repo: "celeste", title: "Celeste", rating: 7, description: "Climb a mountain in a precision-focused 2D platformer." },
   { repo: "jsab", title: "Just Shapes and Beats", rating: 6, description: "Dodge rhythm-synced hazards in a music-driven arcade game." },
@@ -271,7 +272,11 @@ WEB_PORTS.forEach(game => {
     category: "Engaging",
     rating: game.rating,
     verdict: game.rating <= 3 ? "Estimate: demanding" : game.rating <= 6 ? "Estimate: moderate" : "Estimate: light",
-    description: game.description,
+    description: game.download
+      ? `${game.description} About ${game.download} to download; needs ${game.memory} GB of RAM or more.`
+      : game.description,
+    download: game.download,
+    memory: game.memory,
     image: !game.path && WEB_PORT_COVERS.has(game.repo) ? cdn(`assets/covers/${game.repo}.webp`) : fallbackIcon,
     imageFallback: fallbackIcon,
     file: `https://cdn.jsdelivr.net/gh/web-ports/${game.repo}/${file}`,

@@ -471,9 +471,42 @@ function(error){return nativeFetch.call(self,alt,init).catch(function(){throw er
     return patchGeometryDash(html);
   }
 
+  // Programs over jsDelivr's 20 MB limit are stored as parts (part1.txt,
+  // part2.txt, ...) next to program.file and streamed one after another, so
+  // they load from the CDN like everything else instead of from GitHub.
+  function partUrl(program, index) {
+    return new URL(`part${index}.txt`, program.file).href;
+  }
+
+  function programReader(program) {
+    if (!program.parts) return null;
+    let index = 0;
+    let current = null;
+    return {
+      async read() {
+        for (;;) {
+          if (!current) {
+            if (index >= program.parts) return { done: true, value: undefined };
+            index += 1;
+            const response = await fetchWithMirror(partUrl(program, index));
+            if (!response.ok || !response.body) throw new Error(`Program part ${index} failed with status ${response.status}.`);
+            current = response.body.getReader();
+          }
+          const chunk = await current.read();
+          if (!chunk.done) return chunk;
+          current = null;
+        }
+      },
+      cancel() { return current ? current.cancel() : Promise.resolve(); }
+    };
+  }
+
   async function streamProgram(popup, program) {
-    const response = await fetchWithMirror(program.file);
-    if (!response.ok) throw new Error(`Program request failed with status ${response.status}.`);
+    let response = null;
+    if (!program.parts) {
+      response = await fetchWithMirror(program.file);
+      if (!response.ok) throw new Error(`Program request failed with status ${response.status}.`);
+    }
     const doc = popup.document;
 
     if (program.revealRomPicker || program.id === 'geometry-dash') {
@@ -487,7 +520,7 @@ function(error){return nativeFetch.call(self,alt,init).catch(function(){throw er
     }
 
     doc.open();
-    const reader = response.body && response.body.getReader();
+    const reader = programReader(program) || (response.body && response.body.getReader());
     if (!reader) {
       const html = await response.text();
       if (popup.closed) return;
@@ -524,7 +557,7 @@ function(error){return nativeFetch.call(self,alt,init).catch(function(){throw er
     if (!popup.closed) popup.focus();
   }
 
-  function showPopupMessage(popup, title, message, detail = '') {
+  function showPopupMessage(popup, title, message, detail = '', action = null) {
     if (popup.closed) return;
     const doc = popup.document;
     doc.open();
@@ -543,9 +576,10 @@ function(error){return nativeFetch.call(self,alt,init).catch(function(){throw er
     pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   </style>
 </head>
-<body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${detail ? `<pre>${escapeHtml(detail)}</pre>` : ''}</main></body>
+<body><main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${detail ? `<pre>${escapeHtml(detail)}</pre>` : ''}${action ? `<button id="rpi-action" type="button" style="font:inherit;font-weight:700;padding:.7rem 1.2rem;border:0;border-radius:8px;background:#fd3a40;color:#fff;cursor:pointer">${escapeHtml(action.label)}</button>` : ''}</main></body>
 </html>`);
     doc.close();
+    if (action) doc.getElementById('rpi-action').addEventListener('click', action.run, { once: true });
   }
 
   // Only one program runs at a time: opening another closes the previous
@@ -575,13 +609,25 @@ function(error){return nativeFetch.call(self,alt,init).catch(function(){throw er
     write(KEYS.recent, state.recent);
     renderRecent();
     toast(closedTitle ? `Closed ${closedTitle} to free memory. Opening ${program.title}…` : `Opening ${program.title}…`);
-    showPopupMessage(popup, program.title, 'Loading program…');
-
-    streamProgram(popup, program).catch(error => {
-      console.error('Launch error:', error);
-      showPopupMessage(popup, `Could not load ${program.title}`, 'Check your connection and try again.', error instanceof Error ? error.message : String(error));
-      toast(`Could not load ${program.title}. Check your connection.`);
-    });
+    const start = () => {
+      showPopupMessage(popup, program.title, 'Loading program…');
+      streamProgram(popup, program).catch(error => {
+        console.error('Launch error:', error);
+        showPopupMessage(popup, `Could not load ${program.title}`, 'Check your connection and try again.', error instanceof Error ? error.message : String(error));
+        toast(`Could not load ${program.title}. Check your connection.`);
+      });
+    };
+    // Big Unity ports run out of memory on small devices and then just show
+    // a black screen or stop at 0%. Chromium reports RAM rounded down and
+    // capped at 8 GB, so this only warns where the device is clearly short.
+    const ram = navigator.deviceMemory;
+    if (program.memory && ram && ram < program.memory) {
+      showPopupMessage(popup, program.title,
+        `This game downloads about ${program.download} and needs ${program.memory} GB of RAM or more. This device reports ${ram} GB, so it will probably show a black screen or stop loading.`,
+        '', { label: 'Load anyway', run: start });
+      return;
+    }
+    start();
   }
 
   function toggleFavorite(id, button) {

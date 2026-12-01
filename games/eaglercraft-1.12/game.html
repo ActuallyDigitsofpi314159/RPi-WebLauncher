@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<!--
+  Eaglercraft 1.12.2 for RPi WebLauncher.
+
+  The game (client.js.gz, from EaglerLite by PlanetDoge, Apache 2.0:
+  https://github.com/PlanetDogeCodes/EaglerLite) is stored in this repository,
+  so it loads from the same CDN as every other program instead of from other
+  sites. It is unpacked in the page and kept in the browser's IndexedDB, so
+  later launches skip the 15 MB download.
+-->
+<html style="width:100%;height:100%;background-color:black;">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0">
+<title>Eaglercraft</title>
+<style>
+  #rpi-progress { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 12px; color: #ddd; font: 16px system-ui, sans-serif; background: #111; z-index: 5; }
+  #rpi-bar { width: min(400px, 80vw); height: 12px; border: 2px solid #555; }
+  #rpi-fill { width: 0; height: 100%; background: #3c8527; }
+</style>
+<script>
+(function () {
+  'use strict';
+  var VERSION = 'eaglerlite-1.12.2-v1';
+  var SIZE = 15601341;
+  var DB = 'rpi-eaglercraft', STORE = 'client';
+
+  function show(text, fraction) {
+    var label = document.getElementById('rpi-label');
+    if (label) label.textContent = text;
+    var fill = document.getElementById('rpi-fill');
+    if (fill && fraction >= 0) fill.style.width = Math.round(fraction * 100) + '%';
+  }
+
+  function openDb() {
+    return new Promise(function (resolve) {
+      try {
+        var request = indexedDB.open(DB, 1);
+        request.onupgradeneeded = function () { request.result.createObjectStore(STORE); };
+        request.onsuccess = function () { resolve(request.result); };
+        request.onerror = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  function cached(db) {
+    return new Promise(function (resolve) {
+      if (!db) return resolve(null);
+      try {
+        var request = db.transaction(STORE).objectStore(STORE).get(VERSION);
+        request.onsuccess = function () { resolve(request.result || null); };
+        request.onerror = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+  }
+
+  function remember(db, blob) {
+    if (!db) return;
+    try {
+      var store = db.transaction(STORE, 'readwrite').objectStore(STORE);
+      store.clear();
+      store.put(blob, VERSION);
+    } catch (e) { /* Storage full: it downloads again next time. */ }
+  }
+
+  async function download() {
+    // Relative to this page, on the launcher's CDN (the launcher falls back
+    // to GitHub if the CDN refuses).
+    var response = await fetch(new URL('client.js.gz', document.baseURI).href);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    var reader = response.body.getReader(), parts = [], loaded = 0;
+    for (;;) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      parts.push(chunk.value);
+      loaded += chunk.value.length;
+      show('Downloading Eaglercraft... ' + Math.round(loaded / 1e6) + ' / ' + Math.round(SIZE / 1e6) + ' MB', loaded / SIZE);
+    }
+    show('Unpacking...', 1);
+    var stream = new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(stream).blob();
+  }
+
+  async function start() {
+    try {
+      var db = await openDb();
+      var client = await cached(db);
+      if (!client) {
+        // A request started while the launcher is still finishing the page
+        // can be cut off ("Failed to fetch"); try again a few times.
+        for (var attempt = 1; ; attempt++) {
+          try { client = await download(); break; }
+          catch (error) {
+            if (attempt >= 4) throw error;
+            show('Retrying the download...', -1);
+            await new Promise(function (resolve) { setTimeout(resolve, 500 * attempt); });
+          }
+        }
+        remember(db, client);
+      }
+      show('Starting...', 1);
+      var script = document.createElement('script');
+      script.src = URL.createObjectURL(new Blob([client], { type: 'text/javascript;charset=utf-8' }));
+      script.onload = function () {
+        var panel = document.getElementById('rpi-progress');
+        if (panel) panel.remove();
+      };
+      document.head.appendChild(script);
+    } catch (error) {
+      console.error('[RPi WebLauncher] Eaglercraft load failed', error, error && error.stack);
+      show('Could not load Eaglercraft: ' + (error && error.message || error) + '. Check the connection and open it again.', -1);
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>
+</head>
+<body style="margin:0px;width:100%;height:100%;overflow:hidden;background-color:black;">
+<div id="rpi-progress"><div id="rpi-label">Loading Eaglercraft...</div><div id="rpi-bar"><div id="rpi-fill"></div></div></div>
+<div id="game_frame" style="width:100%;height:100%;"></div>
+</body>
+</html>

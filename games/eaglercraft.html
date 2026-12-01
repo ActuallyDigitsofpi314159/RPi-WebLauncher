@@ -182,7 +182,9 @@ GitHub Link: https://github.com/PlanetDogeCodes/EaglerLite
   </div>
 
   <script>'use strict';
-var SRC_URL_112 = 'https://cdn.jsdelivr.net/gh/PlanetDogeCodes/EaglerLite@main/source%20file/egc1-12.xml';
+// RPi WebLauncher: the game is stored in this repository (eaglercraft-1.12/),
+// so it loads from the launcher's own CDN instead of other sites.
+var SRC_URL_112 = new URL('eaglercraft-1.12/game.html', document.baseURI).href;
 var SRC_URL_121 = 'https://eaglerlite1-21-11.netlify.app/';
 function EaglerLiteOptimizer(CFG) {
 'use strict';
@@ -1090,9 +1092,11 @@ setBusy(true);
 try {
 var version = document.getElementById('gameVersion').value;
 var srcUrl = (version === '1.21.11') ? SRC_URL_121 : SRC_URL_112;
-var tabName = (document.getElementById('tabName').value.trim()) || 'Eaglercraft';
+// RPi WebLauncher: no tab disguise or panic key. They renamed the tab to
+// Google Classroom and sent "." to classroom.google.com.
+var tabName = 'Eaglercraft';
 var sprintKey = (document.getElementById('sprintKey').value.trim()) || 'ControlLeft';
-var favicon = document.getElementById('favicon').value.trim();
+var favicon = '';
 var cfg = {
 p1: document.getElementById('ch1').checked, p3: document.getElementById('ch3').checked, p4: document.getElementById('ch4').checked,
 p5: document.getElementById('ch5').checked, p6: false, p7: document.getElementById('ch11').checked,
@@ -1101,6 +1105,7 @@ p11: document.getElementById('ch15').checked, p12: document.getElementById('ch16
 p14: document.getElementById('ch18').checked, fullbright: document.getElementById('ch8').checked, autosprint: document.getElementById('ch9').checked,
 zoom: document.getElementById('ch10').checked, hud: document.getElementById('ch7').checked, sprintKeyAuto: document.getElementById('ch2').checked, crystalOptimizer: document.getElementById('ch19').checked, tabName: tabName, sprintKey: sprintKey, favicon: favicon, panicLink: (document.getElementById('panicLink').value.trim()) || 'https://classroom.google.com', panicKey: (document.getElementById('panicKey').value.trim()) || 'period', gameVersion: version
 };
+cfg.panicLink = ''; cfg.panicKey = '';
 if (version === '1.21.11') {
 setProgress(1); setStatus('Launching 1.21.11...', 'load');
 var url = new URL(srcUrl);
@@ -1133,16 +1138,8 @@ try {
 response = await fetch(srcUrl);
 if (!response.ok) throw new Error('HTTP ' + response.status);
 } catch (err) {
-setStatus('Direct fetch blocked, retrying via proxy...', 'load');
-try {
-var proxyUrl = 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(srcUrl);
-response = await fetch(proxyUrl);
-if (!response.ok) throw new Error('HTTP ' + response.status);
-} catch (err2) {
-setStatus('Download failed: ' + err2.message, 'err');
-try { win.close(); } catch(_) {}
+setStatus('Download failed: ' + err.message, 'err');
 return;
-}
 }
 try {
 var total = +response.headers.get('Content-Length') || 0;

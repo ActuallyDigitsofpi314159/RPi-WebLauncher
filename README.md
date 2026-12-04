@@ -26,6 +26,7 @@ property of their respective creators.
 - Responsive library UI styled after the Digits & Kineto website.
 - Search (press `/` to jump to it), category tabs, sorting, and grid/list views.
 - Favorites and a "Continue playing" row, remembered in the browser's `localStorage`.
+- Where no new window may open (popups blocked, or the launcher pasted into an HTML editor whose preview doesn't allow them), the program runs in a full-window frame over the launcher instead, with a **✕ Library** button to go back.
 - Programs launch in dedicated `about:blank` windows. The launcher streams HTML responses into the window so GitHub CDN pages run even when served with a plain-text MIME type, without holding a second full HTML string in memory.
 - Program scripts run with the launcher's origin and can access its browser storage. The launcher clears the legacy shared GPT Luna key, and GPT Luna now keeps its API key only in that program window's `sessionStorage`.
 - Optimized for lightweight hardware and minimal overhead.

@@ -600,15 +600,23 @@ function(error){return nativeFetch.call(self,alt,init).catch(function(){throw er
     const height = Math.min(800, Math.max(600, Math.floor(screenH * 0.95)));
     const left = Math.max(0, Math.floor((screenW - width) / 2));
     const top = Math.max(0, Math.floor((screenH - height) / 2));
-    const popup = window.open('about:blank', '_blank', `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`);
-    if (!popup) { toast('Your browser blocked the program window. Allow popups for RPi WebLauncher and try again.'); return; }
+    let popup = null;
+    try { popup = window.open('about:blank', '_blank', `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`); } catch (_) { popup = null; }
+    // No window (popups blocked, or the launcher is inside an HTML editor's preview,
+    // which doesn't allow them): the program runs in a frame over the launcher.
+    let inPage = false;
+    if (!popup || !canWrite(popup)) {
+      if (popup) { try { popup.close(); } catch (_) {} }
+      popup = inPageWindow(program.title);
+      inPage = true;
+    }
 
-    popup.opener = null;
+    try { popup.opener = null; } catch (_) {}
     activeProgram = { popup, title: program.title };
     state.recent = [id, ...state.recent.filter(item => item !== id)].slice(0, RECENT_LIMIT);
     write(KEYS.recent, state.recent);
     renderRecent();
-    toast(closedTitle ? `Closed ${closedTitle} to free memory. Opening ${program.title}…` : `Opening ${program.title}…`);
+    toast(closedTitle ? `Closed ${closedTitle} to free memory. Opening ${program.title}…` : inPage ? `Opening ${program.title} here (no new window allowed)…` : `Opening ${program.title}…`);
     const start = () => {
       showPopupMessage(popup, program.title, 'Loading program…');
       streamProgram(popup, program).catch(error => {
@@ -628,6 +636,48 @@ function(error){return nativeFetch.call(self,alt,init).catch(function(){throw er
       return;
     }
     start();
+  }
+
+  // A program window we can write into (a sandboxed popup may not let us).
+  function canWrite(win) {
+    try { return Boolean(win.document); } catch (_) { return false; }
+  }
+
+  // A full-window frame over the launcher that works like a program window:
+  // document, closed, close() and focus(). Back to the library closes it.
+  function inPageWindow(title) {
+    const old = document.getElementById('rpi-program-frame');
+    if (old) old.remove();
+    const wrap = document.createElement('div');
+    wrap.id = 'rpi-program-frame';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:#06070d;';
+    const frame = document.createElement('iframe');
+    frame.title = title;
+    frame.setAttribute('allow', 'fullscreen; autoplay; gamepad; clipboard-read; clipboard-write; pointer-lock');
+    frame.setAttribute('allowfullscreen', '');
+    frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#06070d;';
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.textContent = '\u2715 Library';
+    back.title = 'Close ' + title + ' and go back to the library';
+    back.style.cssText = 'position:absolute;top:8px;right:8px;z-index:1;font:600 13px system-ui,sans-serif;padding:6px 10px;border:1px solid rgba(255,255,255,.35);border-radius:8px;background:rgba(6,7,13,.6);color:#fff;cursor:pointer;opacity:.55;';
+    back.addEventListener('mouseenter', () => { back.style.opacity = '1'; });
+    back.addEventListener('mouseleave', () => { back.style.opacity = '.55'; });
+    wrap.append(frame, back);
+    document.body.appendChild(wrap);
+    const win = {
+      closed: false,
+      get document() { return frame.contentDocument; },
+      close() {
+        if (win.closed) return;
+        win.closed = true;
+        try { frame.src = 'about:blank'; } catch (_) {}
+        wrap.remove();
+      },
+      focus() { try { frame.contentWindow.focus(); } catch (_) {} }
+    };
+    back.addEventListener('click', () => win.close());
+    return win;
   }
 
   function toggleFavorite(id, button) {

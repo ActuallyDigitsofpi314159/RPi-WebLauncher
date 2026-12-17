@@ -27395,6 +27395,7 @@ function program() {
   // Skins
   for (var i = 0; i < skins.length; i++) {
     if (skins[i].slot) continue; // [v1.1] saved in an achievement slot
+    if (skins[i].area === "E") continue; // [2026-12-17] (the Events skins aren't saved: the event decides)
     SAVE_TEMPLATE["skin_" + skins[i].id] = skins[i].owned;
   }
 
@@ -28120,6 +28121,9 @@ function program() {
       if (skins[i].slot) {
         data[skins[i].slot] = !!skins[i].owned; // [v1.1] "coming soon" skins
         continue;
+      }
+      if (skins[i].area === "E") {
+        continue; // [2026-12-17] (the Events skins aren't saved: the event decides, see holSkinsOwned)
       }
       data["skin_" + skins[i].id] = skins[i].owned;
     }
@@ -48123,7 +48127,7 @@ function program() {
     for (i = 0; i < skins.length; i++) {
       if (skins[i].slot) {
         skins[i].owned = !!achievementStates[skins[i].slot];
-      } else if (d["skin_" + skins[i].id] === true) {
+      } else if (d["skin_" + skins[i].id] === true && skins[i].area !== "E") {
         skins[i].owned = true;
       }
     }
@@ -48156,6 +48160,11 @@ function program() {
       achievementStates.fullHouse = true;
     }
     syncSkinAndAchievementStates();
+    // [2026-12-17] (Santa Dash: never from another device's save, only from the event's rule.
+    // A save from /test, where it's had from the start, gave it to players on the main game)
+    if (typeof holSkinsOwned === "function") {
+      holSkinsOwned();
+    }
     initAchievements();
     groupBadges();
     achToastOn = toastWas;
@@ -49362,14 +49371,19 @@ function program() {
   var holShopMore = function holShopMore() {
     return scene === "Shop" && holShopRow ? 250 : 0;
   };
+  // [2026-12-17] the Events skins: nobody has them and the shop doesn't show them until the
+  // event starts (Dec 21, on this device's clock; /test too). From then the Events row shows
+  // Santa Dash locked, like a boss skin, until all 20 presents are found.
+  var holEventStarted = function holEventStarted() {
+    return holOn() && holNow() >= HOL_START;
+  };
   var holSkinsOwned = function holSkinsOwned() {
-    // ([2026-12-16] on /test, Santa Dash is there from the start, like the Dash Skin; when
-    // the event goes live, every account earns it by finding the presents)
     if (skins[26]) {
-      skins[26].owned = !!window.dashEventTest || HOL_LIVE && holCount(0).t >= 20 && holCount(0).f >= holCount(0).t;
+      var c = holCount(0);
+      skins[26].owned = holEventStarted() && HOL_SPOTS.length >= 20 && c.t >= 20 && c.f >= c.t;
     }
     if (typeof currentSkin === "number" && skins[currentSkin] && skins[currentSkin].area === "E" && !skins[currentSkin].owned) {
-      currentSkin = 0; // (worn on /test, but not had here)
+      currentSkin = 0; // (anyone wearing it without having earned it goes back to the default skin)
     }
   };
   // the world map: the count by each area's circle
@@ -51111,9 +51125,10 @@ function program() {
               show: specialOwned.length > 0
             });
             // [HOLIDAY 2026] the Events row, right after Special (only once you have one)
+            // ([2026-12-17] from the day the event starts, locked until earned; before it, not at all)
             var eventOwned = [];
             for (var eo = 0; eo < HOL_EVENT_SKINS.length; eo++) {
-              if (skins[HOL_EVENT_SKINS[eo]] && skins[HOL_EVENT_SKINS[eo]].owned) {
+              if (skins[HOL_EVENT_SKINS[eo]] && holEventStarted()) {
                 eventOwned.push(HOL_EVENT_SKINS[eo]);
               }
             }
@@ -60397,6 +60412,10 @@ function program() {
     if (window.dashMusic) {
       dashMusicTick(); // which song plays where, and what the dynamic songs should follow
     }
+    // [2026-12-17] an event skin worn without having it (an old save, another device): back to Dash
+    if (__p.frameCount % 30 === 0 || skins[currentSkin] && skins[currentSkin].area === "E" && !skins[currentSkin].owned) {
+      holSkinsOwned();
+    }
   };
   var mpTick = function mpTick() {
     mobileTick(); // [v1.1]
@@ -64529,6 +64548,12 @@ function program() {
     return t === "name" ? 16 : t === "pass" ? 24 : 200;
   };
   // what a box types into: "chat" or a field key
+  // [2026-12-17] what was typed in chat before the keyboard was put away (it comes back)
+  var mobileChatDraft = function mobileChatDraft() {
+    var d = MP.chatDraft || "";
+    MP.chatDraft = "";
+    return d;
+  };
   var mobileBoxValue = function mobileBoxValue(key) {
     return key === "chat" ? MP.chatText || "" : MP.fields[key] || "";
   };
@@ -64563,9 +64588,10 @@ function program() {
     },
     focus: function (key) {
       if (key === "chat") {
+        MP.chatTouchAt = 0; // (its keyboard came up)
         if (!MP.chatOpen) {
           MP.chatOpen = true;
-          MP.chatText = "";
+          MP.chatText = mobileChatDraft();
           MOBILE.flash.chat = __p.millis();
           for (var k in keys) {
             keys[k] = false;
@@ -64597,14 +64623,18 @@ function program() {
         }
       }
     },
-    // the keyboard was put away: stop typing there (chat stays open if it has text)
+    // the keyboard was put away: stop typing there. [2026-12-17] Chat closes too (it stayed
+    // open when it had text, covering the level with no way to close it on a phone or
+    // tablet); what was typed comes back the next time it opens.
     blur: function (key, el, early) {
       if (early) {
         return;
       }
       if (key === "chat") {
-        if (MP.chatOpen && !String(MP.chatText || "").replace(/\s+/g, "")) {
+        if (MP.chatOpen) {
+          MP.chatDraft = String(MP.chatText || "").replace(/\s+/g, "") ? MP.chatText : "";
           MP.chatOpen = false;
+          MP.chatTouchAt = 0;
         }
       } else if (MP.focus === key) {
         MP.focus = null;
@@ -64645,6 +64675,18 @@ function program() {
       if (MOBILE.ptr && Object.keys(MOBILE.ptr).length) {
         mobileRelease();
       }
+    }
+    // [2026-12-17] chat opened by a tap whose keyboard never came up: closed again (it stayed
+    // open over the level, with nothing on a phone or tablet to close it)
+    if (!MP.chatOpen) {
+      MP.chatTouchAt = 0;
+    } else if (MP.chatTouchAt && __p.millis() - MP.chatTouchAt > 1500) {
+      var cb = MOBILE.boxes && MOBILE.boxes.chat;
+      if (!cb || document.activeElement !== cb) {
+        MP.chatDraft = String(MP.chatText || "").replace(/\s+/g, "") ? MP.chatText : "";
+        MP.chatOpen = false;
+      }
+      MP.chatTouchAt = 0;
     }
     // lay the invisible text boxes over the fields that are on screen now
     var on = (mobileOn() || MOBILE.coarse) && !loading && !cutsceneIs;
@@ -64721,8 +64763,13 @@ function program() {
         return true;
       }
       if (b.id === "chat") {
-        MP.chatOpen = true;
-        MP.chatText = "";
+        if (!MP.chatOpen) {
+          // (not when its box already has the keyboard: that opened it, with the draft)
+          MP.chatOpen = true;
+          MP.chatText = mobileChatDraft();
+          MP.chatTouchAt = __p.millis(); // ([2026-12-17] no keyboard by 1.5 s: closed again, see mobileTick)
+          mobileFocusProxy("chat");
+        }
         MOBILE.ptr[id] = null;
         mobileSync();
         return true;
@@ -64777,10 +64824,13 @@ function program() {
       }
       var c = mobileChatRect();
       if (c && w.x > c.x - 8 && w.x < c.x + c.w + 8 && w.y > c.y - 8 && w.y < c.y + c.h + 8) {
-        MP.chatOpen = true;
-        MP.chatText = "";
+        if (!MP.chatOpen) {
+          MP.chatOpen = true;
+          MP.chatText = mobileChatDraft();
+          MP.chatTouchAt = __p.millis();
+          mobileFocusProxy("chat");
+        }
         MOBILE.flash.chat = __p.millis();
-        mobileFocusProxy("chat");
         return true;
       }
       var f = mobileFieldAt(w.x, w.y);

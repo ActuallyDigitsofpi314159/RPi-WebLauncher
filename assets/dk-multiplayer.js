@@ -3197,7 +3197,19 @@
     }
     return { s: s, map: map };
   };
+  // [2026-12-19] "he'll" is "hell" with the apostrophe taken out: it is put aside as plain letters while the rest is checked
+  // (the same as scores-filter.js on the server: change both together)
   var txtBuiltin = function txtBuiltin(s) {
+    var mask = [];
+    var t = s.replace(/\bhe['\u2019]ll\b/gi, function (m, at) {
+      mask.push([at, m.length]);
+      return "zzzzz".slice(0, m.length);
+    });
+    if (mask.length) {
+      var r = txtBuiltin(t).split("");
+      for (var q = 0; q < mask.length; q++) for (var j = mask[q][0]; j < mask[q][0] + mask[q][1]; j++) r[j] = s.charAt(j);
+      return r.join("");
+    }
     if (!TXT_RX) {
       txtCompile();
     }
@@ -3258,7 +3270,11 @@
             spans = true;
           }
         }
-        var endsOk = S.post || b + 1 >= Q.length || qstart[b + 1];
+        // [2026-12-17] it ends where a typed word ends, or a short ending runs on ("fu cking"):
+        // "who really" had "whore" run on into "ally"
+        var e = b + 1;
+        while (e < Q.length && !qstart[e]) e++;
+        var endsOk = e === b + 1 || (S.post && /^(s|es|er|ers|ed|ing|in|y)$/.test(Q.slice(b + 1, e)));
         if (spans && qstart[a] && endsOk) {
           for (var j2 = qmap[a]; j2 <= qmap[b]; j2++) {
             if (/\S/.test(out[j2])) {
